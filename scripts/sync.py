@@ -287,10 +287,15 @@ def process(c, index, repo, token, releases):
             log("  same zip as %s %s already indexed" % (name, e["version"]))
             return "dup %s %s" % (name, e["version"])
         base = "%s-%s" % (name, safe(version))
-        if any(e["version"] == version for e in entries):
-            base += "-" + sha[:8]  # another zip of the same version (made for another PrestaShop branch)
-        build_manifest.write_manifest(m, man_path)
         release = get_release(name, repo, token, releases)
+        # an asset of that name that is not this zip (another build of the version, for another PrestaShop
+        # branch, or a zip changed upstream): the name gets the start of the SHA-256. The same zip, uploaded by a
+        # run whose index was not saved, is used again.
+        other = [a for a in release.get("assets", []) if a["name"] == base + ".zip" and a.get("state") == "uploaded"
+                 and a.get("size") != m["zip_size"]]
+        if other or any(e["version"] == version for e in entries):
+            base += "-" + sha[:8]
+        build_manifest.write_manifest(m, man_path)
         zip_asset = upload_asset(release, zip_path, base + ".zip", "application/zip", token)
         man_asset = upload_asset(release, man_path, "manifest-%s.json.gz" % base, "application/gzip", token)
         entry = {
@@ -328,6 +333,7 @@ def main():
     ap.add_argument("--only", nargs="*", help="only these modules")
     ap.add_argument("--source", default="all", choices=["all", "addons", "github"])
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--retry-rejected", action="store_true", help="process again the versions rejected for their licence")
     a = ap.parse_args()
 
     token = os.environ.get("GITHUB_TOKEN")
@@ -336,6 +342,11 @@ def main():
         raise SystemExit("GITHUB_TOKEN and GITHUB_REPOSITORY are required")
 
     index = load_index()
+    if a.retry_rejected:
+        again = [k for k, v in index["seen"].items() if v.startswith("rejected: licence")]
+        for k in again:
+            del index["seen"][k]
+        log("versions rejected for their licence, processed again: %d" % len(again))
     cands = addons_candidates() if a.source in ("all", "addons") else []
     if a.source in ("all", "github"):
         known = {c["module"] for c in cands} | set(index["modules"])

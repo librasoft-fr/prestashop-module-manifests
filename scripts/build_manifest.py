@@ -79,22 +79,30 @@ def detect_version(zf, module):
     return None
 
 
-OPEN_LICENCE_RX = re.compile(r"\b(AFL|Academic Free|OSL|Open Software Licen[cs]e|MIT|GPL|LGPL|Apache|BSD|MPL)\b", re.I)
+OPEN_LICENCE_RX = re.compile(
+    r"\b(AFL|Academic Free|OSL|Open Software Licen[cs]e|MIT|L?GPL(?:-?v?[0-9.]+)?|(?:Lesser |Library )?General Public Licen[cs]e"
+    r"|Apache|BSD|MPL|Mozilla Public|EUPL|European Union Public|joinup\.ec\.europa\.eu/software/page/eupl)\b", re.I)
 
 
 def detect_licence(zf, module):
     """Licence of the module: @license of its main class, else the first lines of a LICENSE file."""
     names = {norm(n): n for n in zf.namelist()}
+    found = []
     main = read_text(zf, names, "%s/%s.php" % (module, module))
     if main:
         m = re.search(r"@license\s+(.+)", main[:20000])
         if m:
-            return m.group(1).strip()[:200]
-    for f in ("LICENSE", "LICENSE.md", "LICENSE.txt", "license.txt", "Licence.txt", "LICENSE.TXT"):
+            found.append(m.group(1).strip()[:200])
+    # a LICENSE file too: "@license see file LICENSE.txt", or a header that names no licence
+    for f in ("LICENSE", "LICENSE.md", "LICENSE.txt", "license.txt", "Licence.txt", "LICENSE.TXT", "COPYING"):
         text = read_text(zf, names, "%s/%s" % (module, f))
         if text:
-            return " ".join(text.split()[:30])[:200]
-    return None
+            found.append(" ".join(text.split()[:30])[:200])
+            break
+    for lic in found:
+        if is_open(lic):
+            return lic
+    return found[0] if found else None
 
 
 def is_open(licence):

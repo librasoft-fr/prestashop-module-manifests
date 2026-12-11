@@ -58,7 +58,10 @@ Paths are relative to the module folder (`modules/<module>/` in a shop).
 
 `.github/workflows/sync.yml` runs every day at 05:47 UTC (and by hand, with a limit, a list of modules or one
 source): it downloads what is new, checks it (one folder named after the module, version found), builds the
-manifest, uploads both assets and commits `index.json`.
+manifest, uploads both assets and commits `index.json`. Only open licences are mirrored (AFL, OSL, MIT, GPL/LGPL,
+Apache, BSD, MPL, EUPL: `@license` of the main class, else the LICENSE file); the others are noted as rejected in
+`seen` (the input `retry_rejected` processes them again after a change of these rules). When two runs push at the
+same time, their indexes are merged (`scripts/merge_index.py`) instead of failing.
 
 ## Licences
 
